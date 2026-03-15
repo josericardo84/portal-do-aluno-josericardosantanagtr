@@ -23,7 +23,7 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 # JWT Configuration
-JWT_SECRET = os.environ.get('JWT_SECRET', 'your-secret-key-change-in-production')
+JWT_SECRET = os.environ['JWT_SECRET']  # Required - no fallback for security
 JWT_ALGORITHM = 'HS256'
 JWT_EXPIRATION_HOURS = 24 * 30  # 30 days
 
@@ -286,7 +286,7 @@ async def create_song(song_data: SongCreate, user_id: str = Depends(get_current_
 
 @api_router.get("/songs")
 async def get_songs(user_id: str = Depends(get_current_user)):
-    songs = await db.songs.find({"user_id": user_id}).sort("created_at", -1).to_list(1000)
+    songs = await db.songs.find({"user_id": user_id}).sort("created_at", -1).limit(100).to_list(100)
     return clean_mongo_document(songs)
 
 @api_router.get("/songs/{song_id}")
@@ -340,10 +340,17 @@ async def get_sessions(user_id: str = Depends(get_current_user), limit: int = 10
 async def get_session_stats(user_id: str = Depends(get_current_user)):
     # Get last 30 days of sessions
     thirty_days_ago = datetime.utcnow() - timedelta(days=30)
-    sessions = await db.sessions.find({
-        "user_id": user_id,
-        "date": {"$gte": thirty_days_ago}
-    }).to_list(1000)
+    sessions = await db.sessions.find(
+        {
+            "user_id": user_id,
+            "date": {"$gte": thirty_days_ago}
+        },
+        {
+            "_id": 0,
+            "duration": 1,
+            "focus_area": 1
+        }
+    ).limit(500).to_list(500)
     
     total_minutes = sum(s["duration"] for s in sessions)
     total_sessions = len(sessions)
